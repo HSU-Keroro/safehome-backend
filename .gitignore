@@ -216,3 +216,30 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SafeHome local configuration
+.env
+.env.*
+!.env.example
+
+# Local databases and logs
+*.db
+*.sqlite
+*.sqlite3
+logs/
+recordings/
+
+# ML models, checkpoints, and generated artifacts
+models/
+checkpoints/
+artifacts/
+*.gguf
+*.onnx
+*.rkllm
+*.safetensors
+*.pth
+*.pt
+
+# ESP32 and operating system artifacts
+.pio/
+.DS_Store

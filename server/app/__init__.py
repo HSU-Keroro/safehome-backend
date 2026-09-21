@@ -1,0 +1,2 @@
+"""SafeHome FastAPI application package."""
+
