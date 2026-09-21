@@ -51,6 +51,12 @@ uvicorn app.main:app --app-dir server --reload
 
 작업 브랜치는 `develop`에서 만들고 Pull Request도 `develop`으로 보냅니다. 시연 가능한 이정표에서만 `develop`을 `main`에 병합합니다. 자세한 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)를 확인하세요.
 
+## 저장소 간 책임 경계
+
+- `safehome-ai`는 의도 JSON을 생성할 뿐 기기를 직접 제어하지 않습니다.
+- `safehome-backend`(이 저장소)가 JSON 검증, 위험 동작 판단, 사용자 확인과 기기 제어를 담당합니다.
+- 공통 규약의 기준 위치는 이 저장소의 [`contracts/`](contracts/README.md)입니다.
+
 ## 안전 원칙
 
 - LLM은 의도 JSON만 생성하며 기기를 직접 제어하지 않습니다.
