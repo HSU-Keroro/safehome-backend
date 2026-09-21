@@ -2,7 +2,7 @@
 
 인터넷 연결 없이 Orange Pi 5 Plus에서 동작하는 고령 1인 가구용 외출·취침 안전 점검 시스템의 백엔드 저장소입니다.
 
-FastAPI 서버, 온디바이스 LLM 학습·변환·서빙, 음성 처리, MQTT 기기 제어, ESP32 펌웨어와 시뮬레이터를 함께 관리합니다. 모바일 앱은 별도 `safehome-mobile` 저장소에서 관리합니다.
+FastAPI 서버, 규칙 엔진, MQTT 기기 제어, ESP32 펌웨어와 시뮬레이터를 함께 관리합니다. 온디바이스 LLM 학습·변환·서빙과 음성 처리는 `safehome-ai`, 모바일 앱은 `safehome-mobile` 저장소에서 각각 관리합니다.
 
 ## 현재 상태
 
@@ -13,14 +13,14 @@ FastAPI 서버, 온디바이스 LLM 학습·변환·서빙, 음성 처리, MQTT 
 ```text
 safehome-backend/
 ├── server/       FastAPI, 규칙 엔진, MQTT, SQLite, WebSocket
-├── ml/           학습 데이터, LoRA, 평가, 양자화·RKLLM 변환
-├── voice/        VAD, STT, TTS 파이프라인
 ├── firmware/     ESP32 펌웨어
 ├── simulator/    ESP32가 없을 때 사용하는 MQTT 기기 시뮬레이터
 ├── contracts/    API·의도 JSON·MQTT 메시지 규약
 ├── docs/         시스템 설계와 개발 문서
 └── scripts/      설치·실행·성능 측정 스크립트
 ```
+
+온디바이스 LLM 학습·양자화·RKLLM 변환(`ml/`)과 음성 파이프라인(`voice/`)은 [`safehome-ai`](https://github.com/HSU-Keroro/safehome-ai) 저장소에서 관리합니다.
 
 ## 로컬 실행
 
