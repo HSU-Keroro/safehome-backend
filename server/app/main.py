@@ -1,9 +1,11 @@
+import asyncio
 import hmac
 import re
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, Request
+import anyio
+from fastapi import Depends, FastAPI, Header, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
@@ -109,6 +111,51 @@ def create_app(settings=None, *, ai=None, driver=None):
     async def latest(type: Literal["leave_home", "sleep"] | None = None,
                      scope=Depends(session), svc=Depends(service)):
         return await svc.latest(scope, type)
+
+    @app.websocket("/api/v1/events")
+    async def events(websocket: WebSocket):
+        try:
+            scope = check_access(config, websocket.headers,
+                                 websocket.client.host if websocket.client else None)
+        except DomainError:
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        svc = websocket.app.state.service
+
+        async def sender(queue):
+            while True:
+                event = await queue.get()
+                if event is None:
+                    await websocket.close(code=1011)
+                    return
+                await websocket.send_json(event)
+
+        async def receiver():
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    return
+                await websocket.close(code=1008)
+                return
+
+        with svc.events.subscribe(scope) as queue:
+            tasks = {asyncio.create_task(sender(queue)), asyncio.create_task(receiver())}
+            try:
+                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+            except WebSocketDisconnect:
+                pass
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                await websocket.close(code=1011)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                with anyio.CancelScope(shield=True):
+                    await asyncio.gather(*tasks, return_exceptions=True)
 
     return app
 
