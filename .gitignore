@@ -223,6 +223,9 @@ __marimo__/
 !.env.example
 
 # Local databases and logs
+.tmp/
+*-wal
+*-shm
 *.db
 *.sqlite
 *.sqlite3

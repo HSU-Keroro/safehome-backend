@@ -6,7 +6,9 @@ FastAPI 서버, 규칙 엔진, MQTT 기기 제어, ESP32 펌웨어와 시뮬레�
 
 ## 현재 상태
 
-프로젝트 초기 설정 단계입니다. 지금 실행 가능한 기능은 서버 상태 확인 API뿐이며, 기능은 `develop` 브랜치에서 순차적으로 추가합니다.
+2026-11-05 API 명세를 기준으로 요청 접수·조회, 승인/취소, 기기 상태, 최근 점검 기록, WebSocket 이벤트를 구현했습니다. SQLite에 요청·제안·기기 보고를 저장합니다. 자연어는 별도 AI HTTP 서버로 전달하며 모델 5필드를 검증합니다.
+
+실제 모델·ESP32·앱 화면 연동은 별도 검증이 필요합니다. 기본은 `offline` 모드입니다. [상세 실행·정책·제약](server/README.md)을 확인하세요.
 
 ## 저장소 구조
 
@@ -24,13 +26,14 @@ safehome-backend/
 
 ## 로컬 실행
 
-Python 3.10 이상이 필요합니다. 아래 명령은 저장소 루트에서 실행합니다.
+Python 3.11 이상이 필요합니다. 아래 명령은 저장소 루트에서 실행합니다.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r server/requirements.txt
-uvicorn app.main:app --app-dir server --reload
+cp .env.example .env
+uvicorn app.main:app --app-dir server --env-file .env --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 서버가 실행되면 다음 주소에서 확인할 수 있습니다.
@@ -38,7 +41,7 @@ uvicorn app.main:app --app-dir server --reload
 - 상태 확인: `http://127.0.0.1:8000/health`
 - API 문서: `http://127.0.0.1:8000/docs`
 
-환경변수가 필요할 때는 `.env.example`을 복사해 `.env`를 만들고 실제 값을 입력합니다. `.env`는 Git에 올리지 않습니다.
+`.env`에 실행 설정을 입력합니다. `.env`는 Git에 올리지 않습니다. Windows에서는 `.venv\Scripts\Activate.ps1`로 가상환경을 활성화합니다. 모의 기기는 `SAFEHOME_DEVICE_MODE=simulated`로 선택합니다.
 
 ## 브랜치 규칙
 
