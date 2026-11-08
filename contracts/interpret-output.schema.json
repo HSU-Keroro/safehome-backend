@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "Intent": {
+      "additionalProperties": false,
+      "properties": {
+        "intent": {
+          "anyOf": [
+            {
+              "enum": [
+                "device_control",
+                "device_status",
+                "confirm",
+                "leave_home",
+                "sleep",
+                "routine_result",
+                "out_of_scope",
+                "small_talk"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Intent"
+        },
+        "needs_confirm": {
+          "title": "Needs Confirm",
+          "type": "boolean"
+        },
+        "targets": {
+          "items": {
+            "enum": [
+              "light",
+              "gas",
+              "heater",
+              "door"
+            ],
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Action"
+        },
+        "response": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Response",
+          "type": "string"
+        }
+      },
+      "required": [
+        "intent",
+        "needs_confirm",
+        "targets",
+        "action",
+        "response"
+      ],
+      "title": "Intent",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "request_id": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "intent_json": {
+      "$ref": "#/$defs/Intent"
+    }
+  },
+  "required": [
+    "request_id",
+    "intent_json"
+  ],
+  "title": "InterpretOutput",
+  "type": "object"
+}
