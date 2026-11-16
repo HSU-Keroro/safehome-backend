@@ -1,3 +1,5 @@
+> 로컬 9종 기기 확장: 최신 허용 동작·상태·루틴 범위는 [device-policy.json](device-policy.json) 및 [device-policy.md](device-policy.md)를 기준으로 합니다. 본문의 기존 4종 예시는 부분 예시입니다.
+
 **팀 검토용 API 명세서** · 작성일 <date start="2026-11-05" />
 
 기존 초안의 8개 API와 표 구성을 유지하고, 사용자가 제공한 「AI 모델 JSON 출력 규약」을 반영했다. 아래 API 목록의 기능명을 열면 **Header → Request → Response → Error** 순서로 상세 명세를 볼 수 있다.
@@ -144,7 +146,7 @@ POST `/api/v1/requests`
 | input.type | String | 필수 | `text`, `routine`, `device` 중 하나 |
 | input.text | String | 조건부 | `type=text`일 때 필수. 사용자 발화 또는 입력 문장. 공백만 있는 값 금지 |
 | input.name | String | 조건부 | `type=routine`일 때 필수. `leave_home`, `sleep` |
-| input.device_id | String | 조건부 | `type=device`일 때 필수. `light`, `gas`, `heater`, `door` |
+| input.device_id | String | 조건부 | `type=device`일 때 필수. `light`, `gas`, `heater`, `door`, `air_conditioner`, `tv`, `air_purifier`, `curtain`, `robot_vacuum` |
 | input.action | String | 조건부 | `type=device`일 때 필수. 아래 기기별 허용 동작 |
 | reply_to_request_id | String | 선택 | `type=text`에서 실제로 들려준 확인 질문의 요청 ID. 음성 승인·취소 연결에 사용 |
 
@@ -214,8 +216,11 @@ POST `/api/v1/requests`
 | gas | `close`, `get_state` |
 | heater | `turn_off`, `get_state` |
 | door | `lock`, `get_state` |
+| air_conditioner, tv, air_purifier | `turn_on`, `turn_off`, `get_state` |
+| curtain | `open`, `close`, `get_state` |
+| robot_vacuum | `start`, `pause`, `stop`, `turn_off`, `return_to_base`, `get_state` |
 
-`get_state`는 기존 API 초안의 **기기 조회 입력값**이다. 모델은 상태 조회 시 `intent=device_status`, `action=null`을 출력하며, 백엔드가 이를 조회 작업으로 변환한다. 가스 밸브 열기·전열기구 켜기·도어락 잠금 해제는 허용하지 않는다. `gas_sensor`는 기기 목록의 관측 항목이며 모델 제어 대상 4종에 포함하지 않는다.
+`get_state`는 기존 API 초안의 **기기 조회 입력값**이다. 모델은 상태 조회 시 `intent=device_status`, `action=null`을 출력하며, 백엔드가 이를 조회 작업으로 변환한다. 가스 밸브 열기·전열기구 켜기·도어락 잠금 해제는 허용하지 않는다. `gas_sensor`는 기기 목록의 관측 항목이며 모델 제어 대상 9종에 포함하지 않는다.
 
 ## Response
 

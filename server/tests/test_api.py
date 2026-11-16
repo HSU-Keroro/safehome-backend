@@ -18,7 +18,7 @@ def test_health_and_initial_unknown(tmp_path):
     with TestClient(create_app(Settings(database_path=str(tmp_path / "offline.db")))) as client:
         assert client.get("/health").json() == {"status": "ok"}
         devices = client.get("/api/v1/devices").json()["devices"]
-        assert len(devices) == 5
+        assert len(devices) == 10
         assert all(d["online"] is False and d["freshness"] == "unknown" and
                    d["evidence"] == "unknown" and d["reported_at"] is None for d in devices)
         request_id = submit(client, {"type": "device", "device_id": "light", "action": "get_state"})
@@ -219,9 +219,11 @@ def test_partial_failure_stops_remaining_controls(setup_app):
     client.post(f"/api/v1/requests/{request_id}/confirmation", json={"decision": "approve"})
     result = wait_for(client, request_id, {"partial_success"})
     statuses = {r["device_id"]: r["status"] for r in result["results"]}
-    assert statuses == {"gas": "applied", "heater": "failed", "light": "not_executed", "door": "not_executed"}
+    assert statuses == {"gas": "applied", "heater": "failed", "light": "not_executed", "door": "not_executed",
+                        "tv": "not_executed", "robot_vacuum": "already_satisfied",
+                        "air_conditioner": "observed", "air_purifier": "observed", "curtain": "observed"}
     assert result["results"][1]["error"]["code"] == "TEST_REJECTED"
-    assert all(c[2] == "get_state" for c in driver.commands if c[1] in {"light", "door"})
+    assert all(c[2] == "get_state" for c in driver.commands if c[1] in {"light", "door", "tv", "robot_vacuum"})
     assert client.get("/api/v1/routines/latest").json()["status"] == "partial_success"
 
 

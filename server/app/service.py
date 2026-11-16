@@ -8,13 +8,15 @@ from .ai import AIClient
 from .devices import DeviceReport, OfflineDriver, SimulatedDriver, unsuccessful
 from .errors import DomainError, not_found
 from .events import EventBus
-from .schemas import (ALLOW, GOALS, ROUTINE_ACTIONS, STATE_FIELDS, TERMINAL,
+from .schemas import (ALLOW, DEVICE_POLICY, GOALS, INSPECTION_DEVICES, ROUTINE_ACTIONS, ROUTINE_POLICIES, STATE_FIELDS, TERMINAL,
                       DeviceResult, Intent, InterpretContext, InterpretInput)
+from .overview import is_overview, describe_results
 from .storage import Store, identifier, iso, public_result, utcnow
 
 logger = logging.getLogger(__name__)
-NAMES = {"light": "조명", "gas": "가스 밸브", "heater": "전열기구", "door": "도어락"}
-ACTION_NAMES = {"turn_on": "켜기", "turn_off": "끄기", "close": "닫기", "lock": "잠그기"}
+NAMES = {device: spec["label"] for device, spec in DEVICE_POLICY.items()}
+ACTION_NAMES = {"turn_on": "켜기", "turn_off": "끄기", "close": "닫기", "lock": "잠그기", "open": "열기",
+                "start": "청소 시작", "pause": "일시정지", "stop": "현재 위치 정지", "return_to_base": "충전대 복귀"}
 GOOD = {"observed", "applied", "already_satisfied"}
 
 
@@ -227,6 +229,8 @@ class Service:
             if source["type"] == "routine":
                 record["routine"] = source["name"]
                 await self._routine(record)
+            elif source["type"] == "status" or (source["type"] == "text" and is_overview(source["text"])):
+                await self._status_overview(record)
             elif source["type"] == "device":
                 await self._device(record, source["device_id"], source["action"])
             else:
@@ -332,7 +336,8 @@ class Service:
                 value = result["state"][STATE_FIELDS[device_id]]
                 if result["status"] != expected or result["evidence"] == "unknown" or value == "unknown" or result["error"]:
                     raise ValueError("unverified device result")
-                if action != "get_state" and value != GOALS[action]:
+                if action != "get_state" and (self._needs_action(result, action)
+                        or self._door_blocked(result, {device_id: action})):
                     raise ValueError("goal mismatch")
             return result
         except TimeoutError:
@@ -340,12 +345,12 @@ class Service:
         except (TypeError, ValueError):
             return unsuccessful(device_id, "DEVICE_OUTPUT_INVALID", "기기 응답 형식이나 상태가 올바르지 않아요.")
 
-    async def _query(self, record, devices):
+    async def _query(self, record, devices, stop_on_failure=True):
         results = []
         failed = False
         for device_id in devices:
             result = (unsuccessful(device_id, "PREVIOUS_DEVICE_FAILED", "앞선 기기 점검 실패로 조회하지 않았어요.", "not_executed")
-                      if failed else await self._command(record, device_id, "get_state"))
+                      if failed and stop_on_failure else await self._command(record, device_id, "get_state"))
             results.append(result)
             failed = failed or result["status"] not in GOOD
             async with self.lock:
@@ -359,7 +364,10 @@ class Service:
         async with self.lock:
             if action == "get_state" or results[0]["status"] not in GOOD:
                 self._complete_results(record)
-            elif results[0]["state"][STATE_FIELDS[device_id]] == GOALS[action]:
+            elif device_id == "door" and action == "lock" and results[0]["state"].get("door_open") == "open":
+                record["results"][0] = self._manual_door(results[0])
+                self._complete_results(record)
+            elif not self._needs_action(results[0], action):
                 record["results"][0]["status"] = "already_satisfied"
                 self._complete_results(record)
             else:
@@ -367,31 +375,57 @@ class Service:
                 self._ask(record, {"kind": "control", "actions": actions,
                                    "query_devices": [device_id]}, self._question(actions))
 
+    async def _status_overview(self, record):
+        await self._claim(record)
+        await self._query(record, INSPECTION_DEVICES, stop_on_failure=False)
+        async with self.lock:
+            self._complete_results(record)
+
     async def _routine(self, record):
         await self._claim(record)
-        results = await self._query(record, list(ROUTINE_ACTIONS))
+        routine_actions = ROUTINE_POLICIES[record["routine"]]
+        results = await self._query(record, INSPECTION_DEVICES, stop_on_failure=False)
         async with self.lock:
             if any(r["status"] not in GOOD for r in results):
                 self._complete_results(record)
                 return
-            actions = self._needed(results, ROUTINE_ACTIONS)
+            actions = self._needed(results, routine_actions)
             for result in record["results"]:
-                if result["device_id"] not in {a["device_id"] for a in actions}:
+                if result["device_id"] in routine_actions and result["device_id"] not in {a["device_id"] for a in actions}:
                     result["status"] = "already_satisfied"
+            record["results"] = [self._manual_door(result) if self._door_blocked(result, routine_actions) else result
+                                 for result in record["results"]]
             if not actions:
                 self._complete_results(record)
             else:
                 self._ask(record, {"kind": "control", "actions": actions,
-                                   "query_devices": list(ROUTINE_ACTIONS)}, self._question(actions))
+                                   "query_devices": list(INSPECTION_DEVICES)}, self._question(actions) + (" 현관문은 먼저 직접 닫아 주세요." if any(self._door_blocked(r, routine_actions) for r in results) else ""))
 
     @staticmethod
     def _needed(results, actions):
         return [{"device_id": r["device_id"], "action": actions[r["device_id"]]} for r in results
-                if r["device_id"] in actions and r["state"][STATE_FIELDS[r["device_id"]]] != GOALS[actions[r["device_id"]]]]
+                if r["device_id"] in actions and not Service._door_blocked(r, actions)
+                and Service._needs_action(r, actions[r["device_id"]])]
+
+    @staticmethod
+    def _needs_action(result, action):
+        state = result["state"]
+        return (state[STATE_FIELDS[result["device_id"]]] != GOALS[action]
+                or (result["device_id"] == "gas" and action == "close" and state.get("flame") == "on"))
+
+    @staticmethod
+    def _door_blocked(result, actions):
+        return (result["device_id"] == "door" and actions.get("door") == "lock"
+                and result["state"].get("door_open") == "open")
+
+    @staticmethod
+    def _manual_door(result):
+        return {**result, "status": "not_executed", "error": {
+            "code": "DOOR_OPEN", "message": "현관문이 열려 있어요. 먼저 문을 닫아 주세요."}}
 
     @staticmethod
     def _question(actions):
-        return ", ".join(f"{NAMES[a['device_id']]} {ACTION_NAMES[a['action']]}" for a in actions) + "를 진행할까요?"
+        return ", ".join(f"{NAMES[a['device_id']]} {ACTION_NAMES[a['action']]}" for a in actions) + " 작업을 진행할까요?"
 
     def _ask(self, record, plan, question):
         if record["confirmation_used"]:
@@ -408,12 +442,12 @@ class Service:
     async def _approved_control(self, record):
         plan = record["plan"]
         await self._claim(record)
-        results = await self._query(record, plan["query_devices"])
+        results = await self._query(record, plan["query_devices"], stop_on_failure=not bool(record["routine"]))
         if any(r["status"] not in GOOD for r in results):
             async with self.lock:
                 self._complete_results(record)
             return
-        targets = ROUTINE_ACTIONS if record["routine"] else {a["device_id"]: a["action"] for a in plan["actions"]}
+        targets = ROUTINE_POLICIES[record["routine"]] if record["routine"] else {a["device_id"]: a["action"] for a in plan["actions"]}
         actions = self._needed(results, targets)
         approved = {(a["device_id"], a["action"]) for a in plan["actions"]}
         if any((a["device_id"], a["action"]) not in approved for a in actions):
@@ -427,8 +461,10 @@ class Service:
         final = []
         for observed in results:
             device_id = observed["device_id"]
-            if device_id not in by_device:
-                result = {**observed, "status": "already_satisfied"}
+            if self._door_blocked(observed, targets):
+                result = self._manual_door(observed)
+            elif device_id not in by_device:
+                result = {**observed, "status": "already_satisfied" if device_id in targets else "observed"}
             elif failed:
                 result = {**observed, "status": "not_executed", "error": {
                     "code": "PREVIOUS_DEVICE_FAILED", "message": "앞선 기기 제어 실패로 실행하지 않았어요."}}
@@ -452,4 +488,6 @@ class Service:
             message = prefix + "일부 작업이 실패했거나 결과를 확인하지 못했어요. 기기별 결과를 확인해 주세요."
         else:
             message = prefix + "요청한 상태 조회·동작을 확인했어요. 기기별 결과를 확인해 주세요."
+        if record["routine"] or record["input"]["input"]["type"] == "status" or (record["input"]["input"]["type"] == "text" and is_overview(record["input"]["input"]["text"])):
+            message += " " + describe_results(record["results"])
         self._finish(record, status, message)

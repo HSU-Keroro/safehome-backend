@@ -3,12 +3,12 @@ from typing import Literal
 
 from pydantic import model_validator
 
-from .schemas import GOALS, STATE_FIELDS, STATE_VALUES, StrictModel
+from .schemas import ALLOW, GOALS, INITIAL_STATES, STATE_FIELDS, STATE_VALUES, DeviceID, StrictModel
 from .storage import iso
 
 
 class DeviceReport(StrictModel):
-    device_id: Literal["light", "gas", "heater", "door", "gas_sensor"]
+    device_id: DeviceID | Literal["gas_sensor"]
     online: bool
     state: dict[str, str]
     evidence: Literal["sensor", "actuator_report", "simulated", "unknown"]
@@ -16,7 +16,11 @@ class DeviceReport(StrictModel):
     @model_validator(mode="after")
     def state_matches_device(self):
         field = STATE_FIELDS[self.device_id]
-        if set(self.state) != {field} or self.state[field] not in STATE_VALUES[field]:
+        extra = {"flame": STATE_VALUES["power"]} if self.device_id == "gas" else (
+            {"door_open": STATE_VALUES["position"]} if self.device_id == "door" else {})
+        if (field not in self.state or set(self.state) - {field} - set(extra)
+                or self.state[field] not in STATE_VALUES[field]
+                or any(self.state[key] not in values for key, values in extra.items() if key in self.state)):
             raise ValueError("기기 상태 형식 오류")
         return self
 
@@ -42,9 +46,7 @@ class SimulatedDriver(OfflineDriver):
     """Explicit opt-in, deterministic device substitute. Never drives GPIO."""
 
     def __init__(self):
-        self.states = {"light": {"power": "on"}, "gas": {"position": "open"},
-                       "heater": {"power": "on"}, "door": {"lock": "unlocked"},
-                       "gas_sensor": {"alarm": "normal"}}
+        self.states = {device: dict(state) for device, state in INITIAL_STATES.items()}
         self.commands = []
 
     async def start(self, report, disconnect):
@@ -54,6 +56,8 @@ class SimulatedDriver(OfflineDriver):
                                            evidence="simulated"))
 
     async def execute(self, request_id, device_id, action):
+        if action not in ALLOW.get(device_id, set()):
+            return unsuccessful(device_id, "INVALID_INPUT", "허용되지 않는 기기 동작입니다.")
         self.commands.append((request_id, device_id, action))
         await asyncio.sleep(0)
         if action != "get_state":
