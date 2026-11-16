@@ -13,6 +13,8 @@ class Settings:
     ai_url: str | None = None
     api_token: str | None = None
     confirmation_seconds: float = 30
+    # Clear single-device controls (device button, model needs_confirm=false) run without a question.
+    direct_control: bool = False
     freshness_seconds: float = 30
     online_seconds: float = 60
     device_timeout: float = 5
@@ -54,6 +56,7 @@ class Settings:
             ai_url=os.getenv("SAFEHOME_AI_URL") or None,
             api_token=os.getenv("SAFEHOME_API_TOKEN") or None,
             confirmation_seconds=float(os.getenv("SAFEHOME_CONFIRMATION_SECONDS", "30")),
+            direct_control=os.getenv("SAFEHOME_DIRECT_CONTROL", "0") in {"1", "true", "yes"},
             freshness_seconds=float(os.getenv("SAFEHOME_FRESHNESS_SECONDS", "30")),
             online_seconds=float(os.getenv("SAFEHOME_ONLINE_SECONDS", "60")),
             device_timeout=float(os.getenv("SAFEHOME_DEVICE_TIMEOUT", "5")),

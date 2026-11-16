@@ -235,7 +235,8 @@ class Service:
             elif source["type"] == "status" or (source["type"] == "text" and is_overview(source["text"])):
                 await self._status_overview(record)
             elif source["type"] == "device":
-                await self._device(record, source["device_id"], source["action"])
+                await self._device(record, source["device_id"], source["action"],
+                                   direct=self.settings.direct_control)
             else:
                 async with self.lock:
                     self._set(record, "interpreting", "요청의 뜻을 확인하고 있어요.")
@@ -303,7 +304,9 @@ class Service:
                         self._ask(record, {"kind": "control", "actions": actions,
                                           "query_devices": [device_id]}, self._question(actions))
                 else:
-                    await self._device(record, device_id, "get_state" if kind == "device_status" else intent.action)
+                    # Reached only when the model did not ask for confirmation (needs_confirm=false).
+                    await self._device(record, device_id, "get_state" if kind == "device_status" else intent.action,
+                                       direct=self.settings.direct_control)
         elif kind == "routine_result":
             async with self.lock:
                 self._cancel_pending(record["scope"], record["request_id"])
@@ -361,9 +364,10 @@ class Service:
                 self._emit(record)
         return results
 
-    async def _device(self, record, device_id, action):
+    async def _device(self, record, device_id, action, direct=False):
         await self._claim(record)
         results = await self._query(record, [device_id])
+        run_now = False
         async with self.lock:
             if action == "get_state" or results[0]["status"] not in GOOD:
                 self._complete_results(record)
@@ -375,8 +379,16 @@ class Service:
                 self._complete_results(record)
             else:
                 actions = [{"device_id": device_id, "action": action}]
-                self._ask(record, {"kind": "control", "actions": actions,
-                                   "query_devices": [device_id]}, self._question(actions))
+                plan = {"kind": "control", "actions": actions, "query_devices": [device_id]}
+                if direct:
+                    # A clear single allowed control runs without a question; the same re-check,
+                    # goal verification and result reporting as an approved control still apply.
+                    record["plan"] = plan
+                    run_now = True
+                else:
+                    self._ask(record, plan, self._question(actions))
+        if run_now:
+            await self._approved_control(record)
 
     async def _status_overview(self, record):
         await self._claim(record)
