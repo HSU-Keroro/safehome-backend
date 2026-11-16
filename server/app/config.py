@@ -17,19 +17,28 @@ class Settings:
     online_seconds: float = 60
     device_timeout: float = 5
     model_timeout: float = 15
+    bridge_url: str = "http://127.0.0.1:8766"
+    bridge_token_file: str | None = None
+    bridge_poll_seconds: float = 1
     mqtt_host: str = "127.0.0.1"
     mqtt_port: int = 1883
     mqtt_prefix: str = "safehome/v1"
 
     def __post_init__(self):
-        if self.device_mode not in {"offline", "simulated", "mqtt"}:
-            raise ValueError("SAFEHOME_DEVICE_MODE: offline, simulated, mqtt 중 선택")
+        if self.device_mode not in {"offline", "simulated", "mqtt", "virtual_home"}:
+            raise ValueError("SAFEHOME_DEVICE_MODE: offline, simulated, mqtt, virtual_home 중 선택")
         for value in (self.confirmation_seconds, self.freshness_seconds,
-                      self.online_seconds, self.device_timeout, self.model_timeout):
+                      self.online_seconds, self.device_timeout, self.model_timeout, self.bridge_poll_seconds):
             if not 0 < value < float("inf"):
                 raise ValueError("시간 설정은 유한한 양수여야 합니다.")
         if self.online_seconds < self.freshness_seconds:
             raise ValueError("online_seconds는 freshness_seconds 이상이어야 합니다.")
+        bridge = urlparse(self.bridge_url)
+        if (bridge.scheme != "http" or bridge.hostname not in {"127.0.0.1", "localhost", "::1"}
+                or bridge.username or bridge.password or bridge.query or bridge.fragment or bridge.path not in {"", "/"}):
+            raise ValueError("가정 시뮬레이터는 loopback HTTP 주소만 허용합니다.")
+        if self.device_mode == "virtual_home" and not self.bridge_token_file:
+            raise ValueError("가정 시뮬레이터 인증 파일이 필요합니다.")
         if self.ai_url:
             url = urlparse(self.ai_url)
             if url.scheme != "http" or url.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -49,6 +58,9 @@ class Settings:
             online_seconds=float(os.getenv("SAFEHOME_ONLINE_SECONDS", "60")),
             device_timeout=float(os.getenv("SAFEHOME_DEVICE_TIMEOUT", "5")),
             model_timeout=float(os.getenv("SAFEHOME_MODEL_TIMEOUT", "15")),
+            bridge_url=os.getenv("SAFEHOME_BRIDGE_URL", "http://127.0.0.1:8766"),
+            bridge_token_file=os.getenv("SAFEHOME_BRIDGE_TOKEN_FILE") or None,
+            bridge_poll_seconds=float(os.getenv("SAFEHOME_BRIDGE_POLL_SECONDS", "1")),
             mqtt_host=os.getenv("MQTT_HOST", "127.0.0.1"),
             mqtt_port=int(os.getenv("MQTT_PORT", "1883")),
             mqtt_prefix=os.getenv("SAFEHOME_MQTT_PREFIX", "safehome/v1").rstrip("/"),

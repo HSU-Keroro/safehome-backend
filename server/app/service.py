@@ -30,6 +30,9 @@ class Service:
             self.driver = driver
         elif settings.device_mode == "simulated":
             self.driver = SimulatedDriver()
+        elif settings.device_mode == "virtual_home":
+            from .virtual_home import VirtualHomeDriver
+            self.driver = VirtualHomeDriver(settings)
         elif settings.device_mode == "mqtt":
             from .mqtt import MQTTDriver
             self.driver = MQTTDriver(settings)
