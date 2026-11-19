@@ -128,3 +128,33 @@ def test_overview_keeps_checking_other_devices_after_one_fails(setup_app):
     assert len(result['results']) == 9
     assert next(r for r in result['results'] if r['device_id'] == 'robot_vacuum')['status'] == 'observed'
     assert all(c[2] == 'get_state' for c in driver.commands)
+
+
+def test_overview_accepts_stt_shortened_status():
+    from app.overview import is_overview
+    assert is_overview('전체 기기상 알려줘.')
+    assert is_overview('전체 기기상 확인해줘')
+    assert not is_overview('기기상으로 불 꺼줘')
+    assert not is_overview('전체 기기상 꺼 줘')
+
+
+def test_routine_tidy_up_phrases():
+    from app.overview import routine_request
+    for text in ['자기 전에 정리해 줘', '자기 전에 정리해줘.', '이제 잘게 정리 좀 해 줘', '잠들기 전에 집 정리 부탁해',
+                 '자기 전에 마무리해 줘', '자기 전에 챙겨 줘']:
+        assert routine_request(text) == 'sleep', text
+    for text in ['외출 전에 정리해 줘', '나갈게 정리해 줘', '나가기 전에 마무리해 줘']:
+        assert routine_request(text) == 'leave_home', text
+    for text in ['자기 전에 불 정리해 줘', '자기 전에 정리하지 마', '자기 전에 상태만 확인해 줘', '정리해 줘',
+                 '자기 전에 점검해 줘', '어제 취침 정리 결과 알려줘', '외출 전에 가스 정리해 줘', '나중에 자기 전에 정리해 줘']:
+        assert routine_request(text) is None, text
+
+
+def test_routine_tidy_up_runs_sleep_routine_without_model(setup_app):
+    from conftest import submit, wait_for
+    client, ai, driver = setup_app(direct_control=True)
+    waiting = wait_for(client, submit(client, {"type": "text", "text": "자기 전에 정리해 줘"}))
+    assert not ai.calls
+    assert waiting["status"] == "awaiting_confirmation"
+    assert {r["device_id"] for r in waiting["results"]} >= {"gas", "heater", "light", "door", "tv", "robot_vacuum"}
+    assert all(c[2] == "get_state" for c in driver.commands)

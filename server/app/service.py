@@ -10,7 +10,7 @@ from .errors import DomainError, not_found
 from .events import EventBus
 from .schemas import (ALLOW, DEVICE_POLICY, GOALS, INSPECTION_DEVICES, ROUTINE_ACTIONS, ROUTINE_POLICIES, STATE_FIELDS, TERMINAL,
                       DeviceResult, Intent, InterpretContext, InterpretInput)
-from .overview import is_overview, describe_results
+from .overview import is_overview, describe_results, routine_request
 from .storage import Store, identifier, iso, public_result, utcnow
 
 logger = logging.getLogger(__name__)
@@ -146,6 +146,13 @@ class Service:
             self.launch(record)
             return record["request_id"]
 
+    async def pending(self, scope):
+        """복귀한 앱에 같은 세션의 미응답 질문만 복구한다. 제어는 실행하지 않는다."""
+        async with self.lock:
+            self._expire()
+            return [public_result(record) for record in self.store.all_active()
+                    if record["scope"] == scope and record["status"] == "awaiting_confirmation"]
+
     async def result(self, request_id, scope):
         async with self.lock:
             self._expire()
@@ -234,6 +241,10 @@ class Service:
                 await self._routine(record)
             elif source["type"] == "status" or (source["type"] == "text" and is_overview(source["text"])):
                 await self._status_overview(record)
+            elif source["type"] == "text" and routine_request(source["text"]):
+                # e.g. "자기 전에 정리해 줘": not in the model's training data; same routine as the app button.
+                record["routine"] = routine_request(source["text"])
+                await self._routine(record)
             elif source["type"] == "device":
                 await self._device(record, source["device_id"], source["action"],
                                    direct=self.settings.direct_control)
@@ -285,7 +296,9 @@ class Service:
             await self._claim(record)
             if kind in {"leave_home", "sleep"}:
                 record["routine"] = kind
-                if intent.needs_confirm:
+                # SINGLE_ROUTINE_CONFIRM: skip the 'start the check?' question; the routine still asks
+                # once, with the concrete device list, before changing anything.
+                if intent.needs_confirm and not self.settings.single_routine_confirm:
                     async with self.lock:
                         self._ask(record, {"kind": "routine_start"},
                                   "외출 전 안전 점검을 해 드릴까요?" if kind == "leave_home" else "취침 전 안전 점검을 해 드릴까요?")

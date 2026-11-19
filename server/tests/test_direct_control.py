@@ -43,3 +43,13 @@ def test_already_satisfied_and_open_door_unchanged(setup_app):
     assert first["status"] == "succeeded"
     again = wait_for(client, submit(client, {"type": "device", "device_id": "light", "action": "turn_off"}))
     assert again["results"][0]["status"] == "already_satisfied"
+
+
+def test_single_routine_confirm_asks_once_with_device_list(setup_app):
+    client, ai, driver = setup_app(direct_control=True, single_routine_confirm=True,
+                                   outputs={"이제 자려고 해": intent(kind="sleep", targets=["gas", "heater", "light", "door"],
+                                                                     action=None, confirm=True)})
+    waiting = wait_for(client, submit(client, {"type": "text", "text": "이제 자려고 해"}))
+    assert waiting["status"] == "awaiting_confirmation"
+    assert "진행할까요" in waiting["message"]  # the concrete device question, not "점검을 해 드릴까요?"
+    assert all(c[2] == "get_state" for c in driver.commands)  # nothing changed before approval

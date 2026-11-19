@@ -15,6 +15,8 @@ class Settings:
     confirmation_seconds: float = 30
     # Clear single-device controls (device button, model needs_confirm=false) run without a question.
     direct_control: bool = False
+    # Routine declarations ('이제 자려고 해') ask only once (the device-change question).
+    single_routine_confirm: bool = False
     freshness_seconds: float = 30
     online_seconds: float = 60
     device_timeout: float = 5
@@ -22,6 +24,9 @@ class Settings:
     bridge_url: str = "http://127.0.0.1:8766"
     bridge_token_file: str | None = None
     bridge_poll_seconds: float = 1
+    # Internal STT/TTS API (safehome-ai voice/api.py), loopback only; ffmpeg converts phone recordings.
+    voice_url: str | None = None
+    ffmpeg: str = "ffmpeg"
     mqtt_host: str = "127.0.0.1"
     mqtt_port: int = 1883
     mqtt_prefix: str = "safehome/v1"
@@ -41,6 +46,10 @@ class Settings:
             raise ValueError("가정 시뮬레이터는 loopback HTTP 주소만 허용합니다.")
         if self.device_mode == "virtual_home" and not self.bridge_token_file:
             raise ValueError("가정 시뮬레이터 인증 파일이 필요합니다.")
+        if self.voice_url:
+            voice = urlparse(self.voice_url)
+            if voice.scheme != "http" or voice.hostname not in {"127.0.0.1", "localhost", "::1"}:
+                raise ValueError("음성 API URL은 loopback HTTP 주소여야 합니다.")
         if self.ai_url:
             url = urlparse(self.ai_url)
             if url.scheme != "http" or url.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -57,6 +66,7 @@ class Settings:
             api_token=os.getenv("SAFEHOME_API_TOKEN") or None,
             confirmation_seconds=float(os.getenv("SAFEHOME_CONFIRMATION_SECONDS", "30")),
             direct_control=os.getenv("SAFEHOME_DIRECT_CONTROL", "0") in {"1", "true", "yes"},
+            single_routine_confirm=os.getenv("SAFEHOME_SINGLE_ROUTINE_CONFIRM", "0") in {"1", "true", "yes"},
             freshness_seconds=float(os.getenv("SAFEHOME_FRESHNESS_SECONDS", "30")),
             online_seconds=float(os.getenv("SAFEHOME_ONLINE_SECONDS", "60")),
             device_timeout=float(os.getenv("SAFEHOME_DEVICE_TIMEOUT", "5")),
@@ -64,6 +74,8 @@ class Settings:
             bridge_url=os.getenv("SAFEHOME_BRIDGE_URL", "http://127.0.0.1:8766"),
             bridge_token_file=os.getenv("SAFEHOME_BRIDGE_TOKEN_FILE") or None,
             bridge_poll_seconds=float(os.getenv("SAFEHOME_BRIDGE_POLL_SECONDS", "1")),
+            voice_url=os.getenv("SAFEHOME_VOICE_URL") or None,
+            ffmpeg=os.getenv("SAFEHOME_FFMPEG", "ffmpeg"),
             mqtt_host=os.getenv("MQTT_HOST", "127.0.0.1"),
             mqtt_port=int(os.getenv("MQTT_PORT", "1883")),
             mqtt_prefix=os.getenv("SAFEHOME_MQTT_PREFIX", "safehome/v1").rstrip("/"),
