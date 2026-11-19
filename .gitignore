@@ -231,6 +231,11 @@ __marimo__/
 *.sqlite3
 logs/
 recordings/
+simulator/virtual_home/bridge-token
+simulator/virtual_home/initial-state.json
+simulator/virtual_home/assets/outputs/
+*.wav
+*.m4a
 
 # ML models, checkpoints, and generated artifacts
 models/
