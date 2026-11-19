@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "InterpretContext": {
+      "additionalProperties": false,
+      "properties": {
+        "last_system_message": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last System Message"
+        },
+        "pending_confirmation": {
+          "title": "Pending Confirmation",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "last_system_message",
+        "pending_confirmation"
+      ],
+      "title": "InterpretContext",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "request_id": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "context": {
+      "$ref": "#/$defs/InterpretContext"
+    }
+  },
+  "required": [
+    "request_id",
+    "text",
+    "context"
+  ],
+  "title": "InterpretInput",
+  "type": "object"
+}
