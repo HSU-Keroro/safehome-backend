@@ -34,7 +34,12 @@
               "light",
               "gas",
               "heater",
-              "door"
+              "door",
+              "air_conditioner",
+              "tv",
+              "air_purifier",
+              "curtain",
+              "robot_vacuum"
             ],
             "type": "string"
           },

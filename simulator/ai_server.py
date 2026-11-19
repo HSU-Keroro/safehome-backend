@@ -34,6 +34,18 @@ async def interpret(body: InterpretInput):
         "고마워": ("small_talk", [], None, False),
         "세탁기 켜 줘": ("out_of_scope", [], None, False),
     }
+    # Exact examples only; this fixture does not perform speech recognition or LLM inference.
+    for device, name in [('air_conditioner', '에어컨'), ('tv', 'TV'), ('air_purifier', '공기청정기')]:
+        for verb, action in [('켜', 'turn_on'), ('꺼', 'turn_off')]:
+            fixtures[f'{name} {verb} 줘'] = ('device_control', [device], action, False)
+    for text, device, action in [
+        ('커튼 열어 줘', 'curtain', 'open'), ('커튼 닫아 줘', 'curtain', 'close'),
+        ('청소 시작해 줘', 'robot_vacuum', 'start'), ('청소기 잠깐 멈춰 줘', 'robot_vacuum', 'pause'),
+        ('청소기 정지해 줘', 'robot_vacuum', 'stop'), ('청소기 꺼 줘', 'robot_vacuum', 'turn_off'),
+        ('청소기 충전대로 보내 줘', 'robot_vacuum', 'return_to_base')]:
+        fixtures[text] = ('device_control', [device], action, False)
+    for text in ['가스 열어 줘', '전열기구 켜 줘', '도어락 열어 줘']:
+        fixtures[text] = ('out_of_scope', [], None, False)
     if body.text in fixtures:
         kind, targets, action, confirm = fixtures[body.text]
     elif (body.context.pending_confirmation and body.context.last_system_message and
