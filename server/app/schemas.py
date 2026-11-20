@@ -2,23 +2,29 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-DeviceID = Literal["light", "gas", "heater", "door"]
+import json
+from pathlib import Path
+
+POLICY = json.loads((Path(__file__).resolve().parents[2] / "contracts/device-policy.json").read_text())
+DEVICE_POLICY = POLICY["devices"]
+DeviceID = Literal["light", "gas", "heater", "door", "air_conditioner", "tv",
+                   "air_purifier", "curtain", "robot_vacuum"]
 Routine = Literal["leave_home", "sleep"]
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
-ALLOW = {
-    "light": {"turn_on", "turn_off", "get_state"},
-    "gas": {"close", "get_state"},
-    "heater": {"turn_off", "get_state"},
-    "door": {"lock", "get_state"},
-}
-STATE_FIELDS = {"light": "power", "gas": "position", "heater": "power",
-                "door": "lock", "gas_sensor": "alarm"}
+ALLOW = {device: set(spec["actions"]) | {"get_state"} for device, spec in DEVICE_POLICY.items()}
+STATE_FIELDS = {device: spec["field"] for device, spec in DEVICE_POLICY.items()} | {"gas_sensor": "alarm"}
 STATE_VALUES = {"power": {"on", "off", "unknown"},
                 "position": {"open", "closed", "unknown"},
                 "lock": {"locked", "unlocked", "unknown"},
+                "mode": {"cleaning", "paused", "stopped", "off", "returning", "docked", "unknown"},
                 "alarm": {"normal", "detected", "unknown"}}
-GOALS = {"turn_on": "on", "turn_off": "off", "close": "closed", "lock": "locked"}
-ROUTINE_ACTIONS = {"gas": "close", "heater": "turn_off", "light": "turn_off", "door": "lock"}
+GOALS = {action: goal for spec in DEVICE_POLICY.values() for action, goal in spec["actions"].items()}
+# Model routine targets remain the original four; execution scope is selected by the server.
+ROUTINE_ACTIONS = {device: POLICY["routines"]["leave_home"][device] for device in POLICY["model_routine_targets"]}
+INSPECTION_DEVICES = POLICY["inspection_devices"]
+ROUTINE_POLICIES = POLICY["routines"]
+INITIAL_STATES = {device: {spec["field"]: spec["initial"]} for device, spec in DEVICE_POLICY.items()}
+INITIAL_STATES["gas_sensor"] = {"alarm": "normal"}
 TERMINAL = {"succeeded", "partial_success", "needs_clarification", "rejected",
             "failed", "cancelled", "expired"}
 
@@ -40,7 +46,7 @@ class RoutineInput(StrictModel):
 class DeviceInput(StrictModel):
     type: Literal["device"]
     device_id: DeviceID
-    action: Literal["turn_on", "turn_off", "close", "lock", "get_state"]
+    action: Literal["turn_on", "turn_off", "open", "close", "lock", "start", "pause", "stop", "return_to_base", "get_state"]
 
     @model_validator(mode="after")
     def allowed_action(self):
@@ -49,8 +55,12 @@ class DeviceInput(StrictModel):
         return self
 
 
+class StatusInput(StrictModel):
+    type: Literal["status"]
+
+
 class RequestInput(StrictModel):
-    input: Annotated[TextInput | RoutineInput | DeviceInput, Field(discriminator="type")]
+    input: Annotated[TextInput | RoutineInput | DeviceInput | StatusInput, Field(discriminator="type")]
     reply_to_request_id: NonEmpty | None = None
 
     @model_validator(mode="after")

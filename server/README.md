@@ -1,3 +1,5 @@
+> 최신 9종 정책·앱 음성·대기 질문 복구·한 번 확인 옵션은 [통합 안내](../docs/voice-device9-integration.md)를 우선 참고하세요. 아래 2026-11-08 정책 설명 일부는 당시 기본값/4종 기준입니다.
+
 # Server
 
 기준 문서: [2026-11-05 API 명세 사본](../contracts/api-v1.md). 앱용 REST 6개와 WebSocket 1개를 제공합니다. 8개 명세 중 `/internal/v1/interpret`는 **safehome-ai가 제공하는 API**이며 백엔드는 HTTP 클라이언트입니다. 모델 실행 엔드포인트를 중복 등록하지 않습니다.

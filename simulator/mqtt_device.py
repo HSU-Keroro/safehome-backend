@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 
-from app.schemas import ALLOW, GOALS, STATE_FIELDS
+from app.schemas import ALLOW, GOALS, INITIAL_STATES, STATE_FIELDS
 
 
 def main():
@@ -20,9 +20,7 @@ def main():
     parser.add_argument("--timeout-device", choices=list(ALLOW))
     args = parser.parse_args()
     prefix = args.prefix.rstrip("/")
-    states = {"light": {"power": "on"}, "gas": {"position": "open"},
-              "heater": {"power": "on"}, "door": {"lock": "unlocked"},
-              "gas_sensor": {"alarm": "normal"}}
+    states = {device: dict(state) for device, state in INITIAL_STATES.items()}
     # Keep processed command IDs for this process lifetime to avoid duplicate actions.
     processed = {}
     lock = threading.Lock()
