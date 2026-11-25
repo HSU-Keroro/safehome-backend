@@ -411,7 +411,7 @@ class Service:
 
     async def _routine(self, record):
         await self._claim(record)
-        routine_actions = ROUTINE_POLICIES[record["routine"]]
+        routine_actions = self.store.home_preferences()["routines"][record["routine"]]
         results = await self._query(record, INSPECTION_DEVICES, stop_on_failure=False)
         async with self.lock:
             if any(r["status"] not in GOOD for r in results):
@@ -427,7 +427,7 @@ class Service:
                 self._complete_results(record)
             else:
                 self._ask(record, {"kind": "control", "actions": actions,
-                                   "query_devices": list(INSPECTION_DEVICES)}, self._question(actions) + (" 현관문은 먼저 직접 닫아 주세요." if any(self._door_blocked(r, routine_actions) for r in results) else ""))
+                                   "query_devices": list(INSPECTION_DEVICES), "routine_actions": dict(routine_actions)}, self._question(actions) + (" 현관문은 먼저 직접 닫아 주세요." if any(self._door_blocked(r, routine_actions) for r in results) else ""))
 
     @staticmethod
     def _needed(results, actions):
@@ -475,7 +475,7 @@ class Service:
             async with self.lock:
                 self._complete_results(record)
             return
-        targets = ROUTINE_POLICIES[record["routine"]] if record["routine"] else {a["device_id"]: a["action"] for a in plan["actions"]}
+        targets = plan.get("routine_actions", ROUTINE_POLICIES[record["routine"]]) if record["routine"] else {a["device_id"]: a["action"] for a in plan["actions"]}
         actions = self._needed(results, targets)
         approved = {(a["device_id"], a["action"]) for a in plan["actions"]}
         if any((a["device_id"], a["action"]) not in approved for a in actions):
