@@ -20,6 +20,7 @@ from fastapi import Depends, Request
 from fastapi.responses import Response
 
 from .errors import DomainError
+from .speech_summary import summarize_results
 
 logger = logging.getLogger("uvicorn.error")
 MAX_UPLOAD = 10 * 1024 * 1024
@@ -85,18 +86,6 @@ def _problem(result):
     return SUBJ.get(result["device_id"], "기기") + " 상태를 확인하지 못했어요."
 
 
-def _overview(by):
-    parts = [_state(by["gas"]), _state(by["door"])]
-    for value, ending in (("on", "켜져 있어요."), ("off", "꺼져 있어요.")):
-        group = [SUBJ[d] for d in ("light", "heater", "air_conditioner", "tv", "air_purifier")
-                 if (by[d].get("state") or {}).get("power") == value]
-        if group:
-            last = group[-1][-1]
-            particle = "이" if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 else "가"
-            parts.append(", ".join(group) + particle + " " + ending)
-    return " ".join(parts + [_state(by["curtain"]), _state(by["robot_vacuum"])])
-
-
 def clean(message):
     for part in ("시뮬레이터에서 ", "기기 보고 기준으로 ", " 기기별 결과를 확인해 주세요.", "기기별 결과를 확인해 주세요."):
         message = message.replace(part, "")
@@ -119,11 +108,14 @@ def spoken_text(record):
     if status == "awaiting_confirmation":
         return record["message"]
     if status == "expired":
-        return "확인 시간이 지나서 진행하지 않았어요. 필요하면 다시 말씀해 주세요."
+        return "확인 시간이 지나 실행하지 않았어요."
     if status == "cancelled":
         return "취소했어요. 기기 상태는 그대로예요."
     if status in {"needs_clarification", "rejected"} or not results:
         return clean(record["message"])
+    summary = summarize_results(status, results)
+    if summary is not None:
+        return summary
     applied = [p for p in (_done(r) for r in results if r["status"] == "applied") if p]
     problems = [p for p in (_problem(r) for r in results if r["status"] not in GOOD) if p]
     if len(results) == 1 and not problems:
@@ -133,8 +125,6 @@ def spoken_text(record):
         text = _state(r)
         return text.replace(TOPIC[r["device_id"]] + " ", TOPIC[r["device_id"]] + " 이미 ", 1) \
             if r["status"] == "already_satisfied" else text
-    if not applied and not problems and len(results) == 9 and all(r["status"] == "observed" for r in results):
-        return _overview({r["device_id"]: r for r in results})
     if not applied and not problems:
         return "지금 바꿀 기기는 없어요."
     return " ".join(applied + problems)
