@@ -37,6 +37,9 @@ class Store:
             );
             CREATE INDEX IF NOT EXISTS latest_routines
                 ON requests(scope, routine, finished_at);
+            CREATE TABLE IF NOT EXISTS home_preferences (
+                id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS devices (
                 id TEXT PRIMARY KEY, document TEXT NOT NULL
             );
@@ -91,6 +94,17 @@ class Store:
     def save_device(self, device):
         self.db.execute("UPDATE devices SET document=? WHERE id=?",
                         (json.dumps(device), device["device_id"]))
+        self.db.commit()
+
+    def home_preferences(self):
+        from .preferences import HomePreferences
+        row = self.db.execute("SELECT document FROM home_preferences WHERE id=1").fetchone()
+        return HomePreferences.model_validate(json.loads(row[0]) if row else {}).model_dump()
+
+    def save_home_preferences(self, document):
+        self.db.execute("INSERT INTO home_preferences VALUES (1, ?) "
+                        "ON CONFLICT(id) DO UPDATE SET document=excluded.document",
+                        (json.dumps(document, ensure_ascii=False),))
         self.db.commit()
 
     def close(self):
