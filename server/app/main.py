@@ -82,6 +82,14 @@ def create_app(settings=None, *, ai=None, driver=None):
     def service(request: Request):
         return request.app.state.service
 
+    from . import preferences
+    preferences.register(app, session, service)
+    from . import input_lease
+    input_lease.register(app, session)
+
+    from . import voice as voice_routes
+    voice_routes.register(app, config, session, service)  # 앱 녹음 → STT, 요청 결과 → 음성
+
     @app.get("/health", tags=["system"])
     async def health_check() -> dict[str, str]:
         return {"status": "ok"}
@@ -91,6 +99,10 @@ def create_app(settings=None, *, ai=None, driver=None):
                              idempotency_key: str | None = Header(default=None, max_length=128, min_length=1)):
         request_id = await svc.accept(body, scope, idempotency_key)
         return {"request_id": request_id, "status": "accepted"}
+
+    @app.get("/api/v1/requests/pending", tags=["requests"])
+    async def pending_requests(scope=Depends(session), svc=Depends(service)) -> dict[str, list[RequestResult]]:
+        return {"requests": await svc.pending(scope)}
 
     @app.get("/api/v1/requests/{request_id}", response_model=RequestResult, tags=["requests"])
     async def request_result(request_id: str, scope=Depends(session), svc=Depends(service)):
