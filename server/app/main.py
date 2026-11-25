@@ -84,6 +84,8 @@ def create_app(settings=None, *, ai=None, driver=None):
 
     from . import preferences
     preferences.register(app, session, service)
+    from . import input_lease
+    input_lease.register(app, session)
 
     from . import voice as voice_routes
     voice_routes.register(app, config, session, service)  # 앱 녹음 → STT, 요청 결과 → 음성
